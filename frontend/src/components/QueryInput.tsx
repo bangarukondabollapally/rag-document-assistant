@@ -61,7 +61,7 @@ export function QueryInput({ busy, blockedReason, conversationMemory, onSubmit, 
             maxLength={MAX_LENGTH}
             value={value}
             disabled={blocked}
-            placeholder={blockedReason ?? "Ask a question about this document"}
+            placeholder={blockedReason ?? "Ask anything about your documents"}
             onChange={(event) => {
               setValue(event.target.value);
               resize(event.target);
@@ -78,9 +78,10 @@ export function QueryInput({ busy, blockedReason, conversationMemory, onSubmit, 
             </button>
           )}
         </div>
-        {conversationMemory === false && (
-          <p className={styles.hint}>Each question is answered on its own. Follow-ups can't see earlier answers.</p>
-        )}
+        <p className={styles.hint}>
+          Answers come only from the checked documents.
+          {conversationMemory === false && " Each question is answered on its own."}
+        </p>
       </div>
     </form>
   );

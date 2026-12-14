@@ -1,16 +1,16 @@
 import { useState, type ReactNode } from "react";
 import { useMediaQuery } from "../state/useMediaQuery";
-import { CloseIcon, MenuIcon, PassagesIcon } from "./Icons";
+import { CloseIcon, FileIcon, MenuIcon, NewChatIcon } from "./Icons";
 import { Sheet } from "./Sheet";
 import styles from "./AppShell.module.css";
 
 interface AppShellProps {
   documentName: string | null;
-  hasTurns: boolean;
-  sourceCount: number;
+  /** With no messages yet, the greeting and the input sit together in the middle. */
+  centered: boolean;
   sourcesOpen: boolean;
   onSourcesOpenChange: (open: boolean) => void;
-  onReset: () => void;
+  onNewChat: () => void;
   sidebar: ReactNode;
   conversation: ReactNode;
   input: ReactNode;
@@ -19,11 +19,10 @@ interface AppShellProps {
 
 export function AppShell({
   documentName,
-  hasTurns,
-  sourceCount,
+  centered,
   sourcesOpen,
   onSourcesOpenChange,
-  onReset,
+  onNewChat,
   sidebar,
   conversation,
   input,
@@ -32,16 +31,23 @@ export function AppShell({
   const sidebarInline = useMediaQuery("(min-width: 768px)");
   const sourcesInline = useMediaQuery("(min-width: 1180px)");
   const [menuOpen, setMenuOpen] = useState(false);
+  const showSources = sourcesInline && sourcesOpen;
 
   return (
-    <div className={styles.shell}>
+    <div className={`${styles.shell} ${showSources ? styles.withSources : ""}`}>
       {sidebarInline ? (
         <aside className={styles.sidebar} aria-label="Documents">
           {sidebar}
         </aside>
       ) : (
         <Sheet open={menuOpen} side="left" label="Documents" onClose={() => setMenuOpen(false)}>
-          <div className={styles.drawer}>
+          <div
+            className={styles.drawer}
+            // Opening a chat or starting a new one closes the drawer, as on a phone you'd expect.
+            onClick={(event) => {
+              if ((event.target as Element).closest("[data-closes-menu]")) setMenuOpen(false);
+            }}
+          >
             <button
               type="button"
               className={styles.drawerClose}
@@ -63,37 +69,35 @@ export function AppShell({
             </button>
           )}
           <p className={styles.context}>
-            {documentName && (
+            {documentName ? (
               <>
-                <span className={styles.contextLabel}>Asking</span>{" "}
+                <FileIcon />
                 <span className={styles.contextName}>{documentName}</span>
               </>
+            ) : (
+              <span className={styles.contextMuted}>No document selected</span>
             )}
           </p>
-          <div className={styles.actions}>
-            {hasTurns && (
-              <button type="button" className={styles.textButton} onClick={onReset}>
-                Clear
-              </button>
-            )}
-            {!sourcesInline && sourceCount > 0 && (
-              <button type="button" className={styles.textButton} onClick={() => onSourcesOpenChange(true)}>
-                <PassagesIcon />
-                {sourceCount} passages
-              </button>
-            )}
-          </div>
+          {!sidebarInline && (
+            <button type="button" className={styles.iconButton} aria-label="New chat" onClick={onNewChat}>
+              <NewChatIcon />
+            </button>
+          )}
         </header>
-        <div className={styles.scroll}>{conversation}</div>
-        {input}
+        <div className={`${styles.stage} ${centered ? styles.centered : ""}`}>
+          <div className={styles.scroll}>{conversation}</div>
+          {input}
+        </div>
       </main>
 
       {sourcesInline ? (
-        <aside className={styles.sources} aria-label="Retrieved context">
-          {sources}
-        </aside>
+        showSources && (
+          <aside className={styles.sources} aria-label="Sources">
+            {sources}
+          </aside>
+        )
       ) : (
-        <Sheet open={sourcesOpen} side="right" label="Retrieved context" onClose={() => onSourcesOpenChange(false)}>
+        <Sheet open={sourcesOpen} side="right" label="Sources" onClose={() => onSourcesOpenChange(false)}>
           {sources}
         </Sheet>
       )}

@@ -451,3 +451,34 @@ class ConfigurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnershipTests(StoreTestCase):
+    def upload_as(self, owner, keyword="alpha", filename="paper.pdf"):
+        body = pdf_bytes(topic_pages(keyword))
+        return self.store.add_upload(io.BytesIO(body), filename, "application/pdf", owner)
+
+    def test_each_owner_lists_and_finds_only_their_documents(self):
+        mine = self.upload_as("a" * 64, "alpha")
+        theirs = self.upload_as("b" * 64, "beta")
+        self.assertEqual([record.id for record in self.store.list("a" * 64)], [mine.id])
+        self.assertEqual(self.store.get(mine.id, "a" * 64), mine)
+        with self.assertRaises(DocumentNotFound):
+            self.store.get(theirs.id, "a" * 64)
+        with self.assertRaises(DocumentNotFound):
+            self.store.delete(theirs.id, "a" * 64)
+        with self.assertRaises(DocumentNotFound):
+            self.store.request_indexing(theirs.id, "a" * 64)
+        self.assertEqual(len(self.store.list()), 2)
+
+    def test_duplicates_are_checked_per_owner(self):
+        self.upload_as("a" * 64)
+        self.upload_as("b" * 64)
+        with self.assertRaises(UploadRejected) as raised:
+            self.upload_as("a" * 64, filename="again.pdf")
+        self.assertEqual(raised.exception.code, "duplicate")
+
+    def test_the_owner_is_saved_with_the_document(self):
+        record = self.upload_as("a" * 64)
+        self.assertEqual(self.manifest(record.id)["owner"], "a" * 64)
+        self.assertEqual(self.reopened().get(record.id, "a" * 64).id, record.id)

@@ -22,7 +22,8 @@ export type ConversationAction =
   | { type: "stopped"; id: number }
   | { type: "failed"; id: number; error: QueryError }
   | { type: "stream_ended"; id: number }
-  | { type: "reset" };
+  | { type: "reset" }
+  | { type: "load"; turns: Turn[] };
 
 export function isBusy(turn: Turn): boolean {
   return turn.stage === "retrieving" || turn.stage === "generating";
@@ -104,5 +105,7 @@ export function conversationReducer(turns: Turn[], action: ConversationAction): 
       );
     case "reset":
       return [];
+    case "load":
+      return action.turns;
   }
 }

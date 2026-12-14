@@ -1,41 +1,95 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "./components/AppShell";
+import { ChatHistory } from "./components/ChatHistory";
+import { preloadAnswerBlock } from "./components/ChatMessage";
 import { Conversation } from "./components/Conversation";
 import { QueryInput } from "./components/QueryInput";
 import { Sidebar } from "./components/Sidebar";
 import { SourcePanel, type SourceFocus } from "./components/SourcePanel";
+import type { Turn } from "./state/conversation";
+import { useChatHistory } from "./state/useChatHistory";
 import { useConversation } from "./state/useConversation";
 import { useDocuments } from "./state/useDocuments";
-import { useMediaQuery } from "./state/useMediaQuery";
 import { useWorkspace } from "./state/useWorkspace";
 
 export function App() {
   const { workspace, unreachable, refresh } = useWorkspace();
   const documents = useDocuments(workspace, refresh);
-  const { turns, ask, stop, reset, busy } = useConversation();
+  const { turns, ask, stop, reset, load, busy } = useConversation();
+  const history = useChatHistory();
+  const { activeId, create, saveTurns, setActiveId } = history;
+  // The turns last written to history, so viewing a saved chat doesn't re-save it.
+  const persisted = useRef<Turn[] | null>(null);
   const [focus, setFocus] = useState<SourceFocus | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const isWide = useMediaQuery("(min-width: 1180px)");
 
   const panelTurn = turns.find((turn) => turn.id === focus?.turnId) ?? turns[turns.length - 1] ?? null;
   const { selected, selectedIds } = documents;
   const ready = workspace?.index.state === "ready" && !unreachable && selectedIds.length > 0;
 
+  // Saves the open chat as it changes: at once when an answer settles, and every so often
+  // while one streams, so a reload mid-answer keeps the question.
+  useEffect(() => {
+    if (!activeId || turns.length === 0 || turns === persisted.current) return;
+    const timer = setTimeout(
+      () => {
+        persisted.current = turns;
+        saveTurns(activeId, turns);
+      },
+      busy ? 800 : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [activeId, turns, busy, saveTurns]);
+
   const handleAsk = useCallback(
     (question: string) => {
+      if (!activeId) create(question);
       setFocus(null);
+      // Fetched alongside retrieval, so the first answer doesn't wait for the renderer.
+      void preloadAnswerBlock();
       // Refreshed afterwards, because the server may have restarted and lost documents
       // while the list wasn't being polled.
       void ask(question, selectedIds).then(refresh);
     },
-    [ask, refresh, selectedIds],
+    [activeId, ask, create, refresh, selectedIds],
   );
 
-  const handleReset = useCallback(() => {
+  /** Saves what's on screen before another chat replaces it. */
+  const leaveChat = useCallback(() => {
+    if (activeId && turns.length > 0 && turns !== persisted.current) saveTurns(activeId, turns);
     setFocus(null);
     setSourcesOpen(false);
+  }, [activeId, saveTurns, turns]);
+
+  const handleReset = useCallback(() => {
+    leaveChat();
+    setActiveId(null);
     reset();
-  }, [reset]);
+  }, [leaveChat, reset, setActiveId]);
+
+  const openChat = useCallback(
+    (id: string) => {
+      const session = history.sessions.find((candidate) => candidate.id === id);
+      if (!session || id === activeId) return;
+      leaveChat();
+      setActiveId(id);
+      persisted.current = session.turns;
+      load(session.turns);
+    },
+    [activeId, history.sessions, leaveChat, load, setActiveId],
+  );
+
+  const deleteChat = useCallback(
+    (id: string) => {
+      if (id === activeId) {
+        setFocus(null);
+        setSourcesOpen(false);
+        reset();
+      }
+      history.remove(id);
+    },
+    [activeId, history, reset],
+  );
 
   const inspectSource = useCallback((turnId: number, rank: number) => {
     setFocus({ turnId, rank });
@@ -61,20 +115,20 @@ export function App() {
   return (
     <AppShell
       documentName={scope}
-      hasTurns={turns.length > 0}
-      sourceCount={panelTurn?.sources?.length ?? 0}
+      centered={turns.length === 0}
       sourcesOpen={sourcesOpen}
       onSourcesOpenChange={setSourcesOpen}
-      onReset={handleReset}
-      sidebar={<Sidebar workspace={workspace} unreachable={unreachable} documents={documents} />}
-      sources={
-        <SourcePanel
-          turn={panelTurn}
-          pipeline={workspace?.pipeline ?? null}
-          focus={focus}
-          onClose={isWide ? undefined : () => setSourcesOpen(false)}
+      onNewChat={handleReset}
+      sidebar={
+        <Sidebar
+          workspace={workspace}
+          unreachable={unreachable}
+          documents={documents}
+          onNewChat={handleReset}
+          history={<ChatHistory history={history} onSelect={openChat} onDelete={deleteChat} />}
         />
       }
+      sources={<SourcePanel turn={panelTurn} focus={focus} onClose={() => setSourcesOpen(false)} />}
       conversation={
         <Conversation
           workspace={workspace}

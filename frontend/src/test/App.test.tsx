@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { Root } from "../Root";
 import { answeredEvents, documentFixture, ndjsonResponse, SOURCES, stubApi, workspaceFixture } from "./fixtures";
 
 // Loads the lazy answer chunk up front, so assertions don't race its import on a busy machine.
@@ -42,7 +43,7 @@ describe("App", () => {
     vi.stubGlobal("fetch", stubApi(workspace, () => ndjsonResponse([])));
     render(<App />);
 
-    await screen.findByText(/Ask a question about/);
+    await screen.findByRole("heading", { name: /Ask a question about/ });
     expect(screen.queryByText("Try one")).not.toBeInTheDocument();
   });
 
@@ -68,14 +69,15 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "What does it do?" })).toBeInTheDocument();
     expect(await screen.findByText("discards")).toBeInTheDocument();
-    expect(screen.getByText("Retrieved 2 passages in 42 ms")).toBeInTheDocument();
-    expect(screen.getByText("test-model responded in 1.2 s")).toBeInTheDocument();
-
-    const panel = screen.getByRole("complementary", { name: "Retrieved context" });
-    expect(within(panel).getByText(SOURCES[0]!.text)).toBeInTheDocument();
+    // Timings and model details are left out of the chat.
+    expect(screen.queryByText(/responded in/)).not.toBeInTheDocument();
+    // The sources panel opens only when a passage is chosen.
+    expect(screen.queryByRole("complementary", { name: "Sources" })).not.toBeInTheDocument();
 
     const chip = screen.getByRole("button", { name: "Inspect passage 2, page 230" });
     await user.click(chip);
+    const panel = screen.getByRole("complementary", { name: "Sources" });
+    expect(within(panel).getByText(SOURCES[0]!.text)).toBeInTheDocument();
     const excerpt = within(panel).getByText(SOURCES[1]!.text);
     expect(excerpt.closest("li")).toHaveFocus();
   });
@@ -173,5 +175,21 @@ describe("App", () => {
 
     await user.click(await screen.findByRole("button", { name: "Stop generating" }));
     expect(await screen.findByText("Stopped.")).toBeInTheDocument();
+  });
+});
+
+describe("Root", () => {
+  it("opens on the landing page, and starts the chat without signing in", async () => {
+    window.history.replaceState(null, "", "/");
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    vi.stubGlobal("fetch", stubApi(workspaceFixture(), () => ndjsonResponse([])));
+    render(<Root />);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Chat with your PDFs.");
+    await userEvent.setup().click(screen.getAllByRole("link", { name: /Start chatting/ })[0]!);
+
+    expect(window.location.pathname).toBe("/chat");
+    expect(await screen.findByLabelText("Question about the document")).toBeInTheDocument();
+    window.history.replaceState(null, "", "/");
   });
 });

@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 import api
 import document_store
 import rag_core
+from tests.support import SAMPLE_DOCUMENT as SAMPLE_PATH
 from tests.support import CountingEmbeddings, FakeLLM, KeywordEmbeddings, pdf_bytes, topic_pages
 
 
@@ -58,6 +59,11 @@ class ApiTestCase(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.client = TestClient(api.app)
+
+    def browser_owner(self):
+        """The owner key of this test's browser, as the API stores it."""
+        self.client.get("/api/workspace")
+        return api.owner_key(self.client.cookies[api.BROWSER_COOKIE])
 
     def use_pipeline(self, pipeline):
         patcher = mock.patch.object(api, "pipeline", pipeline)
@@ -191,7 +197,9 @@ class SelectedDocumentRetrievalTests(ApiTestCase):
 
     def test_a_document_that_is_not_ready_is_refused_even_alongside_a_ready_one(self):
         pipeline = self.use_pipeline(FakePipeline())
-        record = self.store.add_upload(__import__("io").BytesIO(pdf_bytes(topic_pages("delta"))), "delta.pdf", "application/pdf")
+        record = self.store.add_upload(
+            __import__("io").BytesIO(pdf_bytes(topic_pages("delta"))), "delta.pdf", "application/pdf", self.browser_owner()
+        )
         response = self.client.post(
             "/api/query", json={"question": "Why?", "selected_document_ids": [self.alpha, record.id]}
         )
@@ -408,6 +416,8 @@ class StartupLifecycleTests(unittest.TestCase):
     """Regression tests: starting the API must never process a document."""
 
     EXPENSIVE = ("load_document", "select_content_pages", "chunk_pages", "build_index", "_make_llm")
+    # The documents belong to this browser, so the API shows them to it.
+    BROWSER = "b" * 43
 
     def setUp(self):
         self.directory = Path(tempfile.mkdtemp())
@@ -421,7 +431,7 @@ class StartupLifecycleTests(unittest.TestCase):
         for keyword in keywords:
             path = self.directory / f"{keyword}.pdf"
             path.write_bytes(pdf_bytes(topic_pages(keyword)))
-            ids.append(store.index_now(store.add_file(path).id).id)
+            ids.append(store.index_now(store.add_file(path, api.owner_key(self.BROWSER)).id).id)
         return ids
 
     def forbid_ingestion(self):
@@ -439,7 +449,7 @@ class StartupLifecycleTests(unittest.TestCase):
             patcher = mock.patch.object(api, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
-        client = TestClient(api.app)
+        client = TestClient(api.app, cookies={api.BROWSER_COOKIE: self.BROWSER})
         client.__enter__()
         self.addCleanup(client.__exit__, None, None, None)
         deadline = time.time() + 20
@@ -579,3 +589,85 @@ class StartupLifecycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrowserPrivacyTests(ApiTestCase):
+    """Each browser sees, searches and changes only the documents it uploaded."""
+
+    def other_browser(self):
+        return TestClient(api.app)
+
+    def test_a_new_browser_gets_a_private_http_only_id(self):
+        response = self.client.get("/api/workspace")
+        cookie = response.headers["set-cookie"]
+        self.assertIn(f"{api.BROWSER_COOKIE}=", cookie)
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=lax", cookie)
+        self.assertIn("Path=/api", cookie)
+        self.assertNotIn("Secure", cookie)
+
+    def test_the_id_is_marked_secure_behind_an_https_proxy(self):
+        response = self.client.get("/api/workspace", headers={"X-Forwarded-Proto": "https"})
+        self.assertIn("Secure", response.headers["set-cookie"])
+
+    def test_a_browser_keeps_seeing_its_own_documents(self):
+        self.client.get("/api/workspace")
+        document_id = self.ready_document("alpha")
+        listed = self.client.get("/api/workspace").json()["documents"]
+        self.assertEqual([document["id"] for document in listed], [document_id])
+
+    def test_another_browser_cannot_see_or_change_a_document(self):
+        document_id = self.ready_document("alpha")
+        other = self.other_browser()
+        self.assertEqual(other.get("/api/workspace").json()["documents"], [])
+        self.assertEqual(other.get("/api/documents").json()["documents"], [])
+        # Reported as missing, not forbidden, so another browser can't tell it exists.
+        self.assertEqual(other.get(f"/api/documents/{document_id}").status_code, 404)
+        self.assertEqual(other.post(f"/api/documents/{document_id}/reindex").status_code, 404)
+        self.assertEqual(other.delete(f"/api/documents/{document_id}").status_code, 404)
+        self.assertEqual(self.store.get(document_id).status, "ready")
+
+    def test_another_browser_cannot_search_a_document(self):
+        pipeline = self.use_pipeline(FakePipeline())
+        document_id = self.ready_document("alpha")
+        response = self.other_browser().post(
+            "/api/query", json={"question": "Why?", "selected_document_ids": [document_id]}
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["code"], "document_not_found")
+        self.assertIsNone(pipeline.searched)
+
+    def test_the_same_pdf_uploaded_elsewhere_is_not_reported_as_a_duplicate(self):
+        first = self.ready_document("alpha", "mine.pdf")
+        other = self.other_browser()
+        response = other.post(
+            "/api/documents", files={"file": ("theirs.pdf", pdf_bytes(topic_pages("alpha")), "application/pdf")}
+        )
+        self.store.wait_until_idle()
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertNotEqual(response.json()["id"], first)
+        self.assertNotIn("mine.pdf", response.text)
+        self.assertEqual([d["name"] for d in other.get("/api/documents").json()["documents"]], ["theirs.pdf"])
+        self.assertEqual([d["name"] for d in self.client.get("/api/documents").json()["documents"]], ["mine.pdf"])
+
+    def test_a_made_up_id_is_replaced_and_sees_nothing(self):
+        self.ready_document("alpha")
+        forged = TestClient(api.app, cookies={api.BROWSER_COOKIE: "not-a-real-id"})
+        response = forged.get("/api/workspace")
+        self.assertEqual(response.json()["documents"], [])
+        self.assertNotIn("not-a-real-id", response.headers["set-cookie"])
+
+    def test_documents_without_an_owner_are_not_shown_to_any_browser(self):
+        with SAMPLE_PATH.open("rb") as stream:
+            record = self.store.add_upload(stream, "cli.pdf", "application/pdf")
+        self.assertEqual(self.client.get("/api/documents").json()["documents"], [])
+        self.assertEqual(self.client.get(f"/api/documents/{record.id}").status_code, 404)
+
+    def test_ownership_survives_a_restart_without_storing_the_id(self):
+        document_id = self.ready_document("alpha")
+        token = self.client.cookies[api.BROWSER_COOKIE]
+        self.store.load()
+        self.assertEqual([d["id"] for d in self.client.get("/api/documents").json()["documents"]], [document_id])
+        manifest = (self.store.root / document_id / "manifest.json").read_text(encoding="utf-8")
+        self.assertNotIn(token, manifest)
+        self.assertIn(api.owner_key(token), manifest)

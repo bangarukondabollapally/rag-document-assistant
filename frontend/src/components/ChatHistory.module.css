@@ -1,0 +1,257 @@
+.history {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.empty {
+  margin: 8px 10px 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.group + .group {
+  margin-top: 14px;
+}
+
+.groupLabel {
+  margin: 6px 0 4px;
+  padding: 0 10px;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* A fixed-width column, so a long title is cut short instead of widening the sidebar. */
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One row per chat: the title opens it, the trailing button opens its menu. */
+.item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  border-radius: 10px;
+}
+
+.item:hover,
+.menuOpen {
+  background: var(--surface-3);
+}
+
+.active,
+.active:hover {
+  background: var(--surface-3);
+}
+
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.active .open {
+  font-weight: 600;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin {
+  display: grid;
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+
+.pin svg {
+  width: 13px;
+  height: 13px;
+}
+
+.more {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  opacity: 0;
+}
+
+.item:hover .more,
+.item:focus-within .more,
+.menuOpen .more,
+.active .more {
+  opacity: 1;
+}
+
+.more:hover {
+  background: var(--line);
+}
+
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
+}
+
+.renameInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--ink-3);
+  border-radius: 10px;
+  outline: 0;
+  background: var(--surface);
+  font-size: 13.5px;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 160px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  animation: pop 0.14s var(--ease);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.menu button:hover {
+  background: var(--surface-2);
+}
+
+.menu .danger {
+  color: var(--error);
+}
+
+.confirm {
+  width: 100%;
+  padding: 2px 10px 10px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.confirm div {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.confirm button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.confirm .confirmDelete {
+  border-color: var(--error);
+  background: var(--error);
+  color: #fff;
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 4px 0;
+  padding: 8px 6px 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.notice span {
+  flex: 1;
+}
+
+.notice button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.notice svg {
+  width: 13px;
+  height: 13px;
+}
+
+.noticeError {
+  background: var(--error-soft);
+  color: var(--error);
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (max-width: 767px) {
+  .open,
+  .renameInput {
+    min-height: 44px;
+  }
+
+  .more {
+    width: 40px;
+    height: 40px;
+  }
+}

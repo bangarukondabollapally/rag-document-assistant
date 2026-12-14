@@ -1,25 +1,89 @@
+/* As in chat apps: brand and "New chat" stay at the top, chats scroll in the middle,
+   and the documents sit at the bottom. */
 .sidebar {
   display: flex;
   flex-direction: column;
-  gap: 28px;
   height: 100%;
-  padding: 14px 20px 24px;
-  overflow-y: auto;
   background: var(--sidebar);
 }
 
-.product {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 10px 8px;
 }
 
-.label {
-  margin: 0 0 10px;
-  color: var(--ink-3);
-  font-size: 12px;
+.chats {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 10px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.bottom {
+  flex-shrink: 0;
+  max-height: 42%;
+  padding: 10px 10px 12px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand:hover {
+  background: var(--surface-3);
+}
+
+.logo {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.logo svg {
+  width: 15px;
+  height: 15px;
+}
+
+.product {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.newChat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
   font-weight: 500;
+  text-align: left;
+}
+
+.newChat:hover {
+  background: var(--surface-3);
 }
 
 .section {
@@ -31,190 +95,261 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  min-height: 32px;
+  margin-bottom: 4px;
+  padding: 0 4px 0 10px;
 }
 
-.sectionHeader .label {
+.label {
   margin: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .documents {
+  display: grid;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .document {
-  padding: 10px 0 12px;
-  border-top: 1px solid var(--line);
+  padding: 8px 10px;
+  border-radius: 10px;
+  transition: background 0.15s;
+}
+
+.document:hover {
+  background: var(--surface-3);
+}
+
+.checked,
+.checked:hover {
+  background: var(--surface-3);
 }
 
 .documentSelect {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
   cursor: pointer;
 }
 
-.documentSelect input {
+.checkbox {
+  position: relative;
+  display: grid;
   flex-shrink: 0;
-  width: 15px;
-  height: 15px;
-  margin: 3px 0 0;
-  accent-color: var(--rubric);
-  cursor: pointer;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #fff;
 }
 
-.documentSelect input:disabled {
+.checkbox input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.checkbox input:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+
+.checkbox input:checked {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.checkbox input:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
-.documentBody {
-  padding-left: 23px;
+.checkbox svg {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.2;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.checkbox input:checked + svg {
+  opacity: 1;
 }
 
 .documentName {
   min-width: 0;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-.documentTitle {
-  color: var(--ink-2);
-  font-size: 13px;
+.documentBody {
+  padding-left: 28px;
 }
 
 .status {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-top: 4px;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  transform: translateY(-1px);
-}
-
-.ready {
-  color: var(--ok);
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: 12px;
 }
 
 .processing {
-  color: var(--rubric);
-}
-
-.processing .dot {
-  animation: pulse 1.6s ease-in-out infinite;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 12px;
-  margin-top: 4px;
-}
-
-.action {
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  font-size: 12.5px;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 2px;
-}
-
-.action:hover {
-  color: var(--ink);
-}
-
-.confirm {
-  color: var(--error);
-}
-
-.confirmText {
-  width: 100%;
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
-
-.emptyDocuments {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-
-.emptyTitle {
-  margin: 0;
-  font-weight: 500;
+  color: var(--accent);
 }
 
 .failed {
   color: var(--error);
 }
 
-@keyframes pulse {
-  50% {
-    opacity: 0.3;
+.progress {
+  position: relative;
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+}
+
+.progress::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: slide 1.3s var(--ease) infinite;
+}
+
+/* Row actions stay out of the way until the row is hovered or focused. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    max-height 0.2s var(--ease),
+    margin 0.2s var(--ease);
+}
+
+.document:hover .actions,
+.document:focus-within .actions,
+.alwaysShown {
+  max-height: 80px;
+  margin-top: 6px;
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .actions {
+    max-height: 80px;
+    margin-top: 6px;
+    opacity: 1;
   }
 }
 
-.meta {
-  margin-top: 2px;
+.action {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.action:hover {
+  color: var(--ink);
+}
+
+.confirm,
+.confirm:hover {
+  border-color: var(--error);
+  background: var(--error);
+  color: #fff;
+}
+
+.confirmBox {
+  margin-top: 6px;
+}
+
+.confirmText {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.emptyDocuments {
+  margin: 4px 4px 0;
+  padding: 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 
 .note {
   margin: 0;
+  padding: 0 10px;
   color: var(--ink-3);
   font-size: 12.5px;
   line-height: 1.45;
 }
 
+.emptyDocuments .note {
+  padding: 0;
+}
+
 .errorText {
-  margin: 6px 0 8px;
+  margin: 4px 10px 8px;
   color: var(--error);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 
+.documentBody .errorText {
+  margin-inline: 0;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
 @media (max-width: 767px) {
+  .top {
+    padding-right: 56px;
+  }
+
   .action {
     min-height: 36px;
   }
-
-  .sidebar {
-    padding-right: 44px;
-  }
-}
-
-.pipeline {
-  margin: 0;
-  font-size: 12.5px;
-}
-
-.pipelineRow {
-  padding: 7px 0;
-  border-top: 1px solid var(--line);
-}
-
-.pipelineRow dt {
-  color: var(--ink-3);
-}
-
-.pipelineRow dd {
-  margin: 1px 0 0;
-  font-family: var(--mono);
-  font-size: 12px;
-  overflow-wrap: anywhere;
 }
