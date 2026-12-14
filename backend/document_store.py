@@ -2,9 +2,13 @@
 
     backend/documents/<id>/
         original.pdf     The uploaded file. Its name never comes from the client.
-        manifest.json     Filename, hash, status, page and chunk counts, settings.
+        manifest.json     Filename, hash, owner, status, page and chunk counts, settings.
         index/            That document's FAISS index.
         questions.json    Optional suggested questions.
+
+Each document belongs to the browser that uploaded it (its owner key), and the API only
+ever shows a browser its own documents. A document with no owner, such as one added from
+the command line, is reachable only from the command line.
 
 No database is needed: the folder is the record. Loading the registry only reads
 manifests and checks files, so it stays fast and never parses or embeds a document.
@@ -112,6 +116,7 @@ class DocumentRecord:
     id: str
     name: str
     sha256: str
+    owner: str | None = None
     size_bytes: int = 0
     status: str = "uploaded"  # uploaded, indexing, ready or failed
     title: str | None = None
@@ -209,16 +214,21 @@ class DocumentStore:
             return "The saved index is missing. Reindex to rebuild it."
         return None
 
-    def list(self) -> list[DocumentRecord]:
-        with self._lock:
-            return sorted(self._records.values(), key=lambda record: (record.created_at, record.id))
+    # Every method that takes owner limits itself to that owner's documents when one is
+    # given. Leaving it out reaches every document, which only the command line does.
 
-    def get(self, document_id: str) -> DocumentRecord:
+    def list(self, owner: str | None = None) -> list[DocumentRecord]:
         with self._lock:
-            try:
-                return self._records[document_id]
-            except KeyError:
-                raise DocumentNotFound(document_id) from None
+            records = [record for record in self._records.values() if owner is None or record.owner == owner]
+            return sorted(records, key=lambda record: (record.created_at, record.id))
+
+    def get(self, document_id: str, owner: str | None = None) -> DocumentRecord:
+        """Find a document. Another owner's document is reported as not found, not forbidden."""
+        with self._lock:
+            record = self._records.get(document_id)
+            if record is None or (owner is not None and record.owner != owner):
+                raise DocumentNotFound(document_id)
+            return record
 
     def questions(self, document_id: str) -> list[dict[str, Any]]:
         with self._lock:
@@ -231,12 +241,22 @@ class DocumentStore:
         temporary.write_text(json.dumps(asdict(record), indent=2), encoding="utf-8")
         os.replace(temporary, directory / MANIFEST_NAME)
 
-    def _find_by_hash(self, sha256: str) -> DocumentRecord | None:
-        return next((record for record in self._records.values() if record.sha256 == sha256), None)
+    def _find_by_hash(self, sha256: str, owner: str | None) -> DocumentRecord | None:
+        # Limited to the owner, so an upload never reveals that someone else has the same file.
+        return next(
+            (record for record in self._records.values() if record.sha256 == sha256 and record.owner == owner),
+            None,
+        )
 
     # --- Adding documents -----------------------------------------------------
 
-    def add_upload(self, stream: BinaryIO, filename: str | None, content_type: str | None = None) -> DocumentRecord:
+    def add_upload(
+        self,
+        stream: BinaryIO,
+        filename: str | None,
+        content_type: str | None = None,
+        owner: str | None = None,
+    ) -> DocumentRecord:
         """Validate and store an upload as a new document. It isn't indexed yet."""
         name = safe_display_name(filename)
         if not name.lower().endswith(".pdf"):
@@ -267,12 +287,14 @@ class DocumentStore:
             sha256 = digest.hexdigest()
             # Held while registering, so two identical uploads can't both be accepted.
             with self._lock:
-                existing = self._find_by_hash(sha256)
+                existing = self._find_by_hash(sha256, owner)
                 if existing:
                     raise UploadRejected(
                         409, "duplicate", f"This PDF is already uploaded as {existing.name}.", existing.id
                     )
-                record = DocumentRecord(id=uuid.uuid4().hex, name=name, sha256=sha256, size_bytes=size)
+                record = DocumentRecord(
+                    id=uuid.uuid4().hex, name=name, sha256=sha256, owner=owner, size_bytes=size
+                )
                 (staging / MANIFEST_NAME).write_text(json.dumps(asdict(record), indent=2), encoding="utf-8")
                 staging.rename(self._directory(record.id))
                 self._records[record.id] = record
@@ -281,10 +303,10 @@ class DocumentStore:
         finally:
             shutil.rmtree(staging, ignore_errors=True)
 
-    def add_file(self, path: Path) -> DocumentRecord:
+    def add_file(self, path: Path, owner: str | None = None) -> DocumentRecord:
         """Register a local PDF, along with any <name>.questions.json beside it."""
         with path.open("rb") as stream:
-            record = self.add_upload(stream, path.name, "application/pdf")
+            record = self.add_upload(stream, path.name, "application/pdf", owner)
         sidecar = path.with_suffix(".questions.json")
         if sidecar.is_file():
             shutil.copyfile(sidecar, self._directory(record.id) / QUESTIONS_NAME)
@@ -294,10 +316,10 @@ class DocumentStore:
 
     # --- Indexing -------------------------------------------------------------
 
-    def request_indexing(self, document_id: str) -> DocumentRecord:
+    def request_indexing(self, document_id: str, owner: str | None = None) -> DocumentRecord:
         """Queue one document for an explicit build. Other documents aren't affected."""
         with self._lock:
-            record = self.get(document_id)
+            record = self.get(document_id, owner)
             if document_id in self._busy:
                 raise DocumentBusy(document_id)
             record.status = "uploaded"
@@ -419,19 +441,19 @@ class DocumentStore:
             except DocumentNotReady as exc:
                 logger.warning("%s", exc)
 
-    def searchable(self, document_ids: list[str]) -> list[rag_core.SearchableDocument]:
+    def searchable(self, document_ids: list[str], owner: str | None = None) -> list[rag_core.SearchableDocument]:
         """Return exactly the requested documents, in a form retrieval can search."""
         return [
-            rag_core.SearchableDocument(document_id, self.get(document_id).name, self.open_index(document_id))
+            rag_core.SearchableDocument(document_id, self.get(document_id, owner).name, self.open_index(document_id))
             for document_id in document_ids
         ]
 
     # --- Deleting -------------------------------------------------------------
 
-    def delete(self, document_id: str) -> None:
+    def delete(self, document_id: str, owner: str | None = None) -> None:
         """Remove a document's PDF, metadata and index together."""
         with self._lock:
-            self.get(document_id)
+            self.get(document_id, owner)
             if document_id in self._busy:
                 raise DocumentBusy(document_id)
             directory = self._directory(document_id)
@@ -465,7 +487,8 @@ def main() -> None:
             print("Deleted.")
         else:
             for record in store.list():
-                print(f"{record.id}  {record.status:8}  {record.chunks or 0:>6} chunks  {record.name}")
+                owner = record.owner[:8] if record.owner else "none"
+                print(f"{record.id}  {record.status:8}  {record.chunks or 0:>6} chunks  owner {owner}  {record.name}")
     except (UploadRejected, DocumentNotFound) as exc:
         raise SystemExit(f"{exc}") from exc
 

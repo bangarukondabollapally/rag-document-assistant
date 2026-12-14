@@ -4,12 +4,18 @@ Run from backend/ with: uvicorn api:app --port 8000
 
 Starting this API reads document metadata and loads saved indexes. It never parses a
 PDF or builds an index: those happen only after an explicit upload or reindex request.
+
+There's no sign-in. Each browser gets a random, unguessable ID in an HttpOnly cookie, and
+sees, searches and changes only the documents it uploaded.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import re
+import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -17,7 +23,7 @@ from dataclasses import asdict
 from typing import Any, Iterator, Literal
 
 import groq
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
@@ -31,6 +37,11 @@ EngineState = Literal["loading", "ready", "failed"]
 
 # The multipart wrapper adds a little to the file's own size.
 UPLOAD_OVERHEAD_BYTES = 1024 * 1024
+
+BROWSER_COOKIE = "rag_browser"
+# The longest lifetime browsers accept. It's renewed whenever the app opens.
+BROWSER_COOKIE_MAX_AGE = 400 * 24 * 60 * 60
+_BROWSER_TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 
 class SearchEngine:
@@ -92,6 +103,43 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="RAG Document Assistant API", lifespan=lifespan)
 
 
+def owner_key(token: str) -> str:
+    """What a document stores. Only a hash, so the saved files never hold a usable ID."""
+    return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+
+def _is_https(request: Request) -> bool:
+    # Behind Render's and Vercel's proxies the API itself is reached over plain HTTP.
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    return request.url.scheme == "https" or forwarded == "https"
+
+
+@app.middleware("http")
+async def identify_browser(request: Request, call_next):
+    """Give a new browser its own ID, and tell every route which browser is asking."""
+    token = request.cookies.get(BROWSER_COOKIE)
+    issued = token is None or not _BROWSER_TOKEN.match(token)
+    if issued:
+        token = secrets.token_urlsafe(32)
+    request.state.owner = owner_key(token)
+    response = await call_next(request)
+    if issued or request.url.path == "/api/workspace":
+        response.set_cookie(
+            BROWSER_COOKIE,
+            token,
+            max_age=BROWSER_COOKIE_MAX_AGE,
+            path="/api",
+            httponly=True,
+            secure=_is_https(request),
+            samesite="lax",
+        )
+    return response
+
+
+def browser(request: Request) -> str:
+    return request.state.owner
+
+
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     selected_document_ids: list[str] = Field(default_factory=list, max_length=100)
@@ -125,10 +173,10 @@ def _document_payload(record: document_store.DocumentRecord) -> dict[str, Any]:
 
 
 @app.get("/api/workspace")
-def workspace() -> dict[str, Any]:
+def workspace(owner: str = Depends(browser)) -> dict[str, Any]:
     return {
         "index": engine.snapshot(),
-        "documents": [_document_payload(record) for record in store.list()],
+        "documents": [_document_payload(record) for record in store.list(owner)],
         "pipeline": {
             "chunk_size_chars": rag_core.CHUNK_SIZE,
             "chunk_overlap_chars": rag_core.CHUNK_OVERLAP,
@@ -150,20 +198,20 @@ def workspace() -> dict[str, Any]:
 
 
 @app.get("/api/documents")
-def list_documents() -> dict[str, Any]:
-    return {"documents": [_document_payload(record) for record in store.list()]}
+def list_documents(owner: str = Depends(browser)) -> dict[str, Any]:
+    return {"documents": [_document_payload(record) for record in store.list(owner)]}
 
 
 @app.get("/api/documents/{document_id}")
-def get_document(document_id: str):
+def get_document(document_id: str, owner: str = Depends(browser)):
     try:
-        return _document_payload(store.get(document_id))
+        return _document_payload(store.get(document_id, owner))
     except document_store.DocumentNotFound:
         return _not_found()
 
 
 @app.post("/api/documents", status_code=201)
-async def upload_document(request: Request):
+async def upload_document(request: Request, owner: str = Depends(browser)):
     """Store a PDF, then queue it for indexing. The API stays available meanwhile."""
     limit = document_store.max_upload_bytes()
     declared = request.headers.get("content-length")
@@ -178,19 +226,19 @@ async def upload_document(request: Request):
     if file is None or isinstance(file, str):
         return _error(400, "invalid_upload", "Choose a PDF to upload.")
     try:
-        record = await run_in_threadpool(store.add_upload, file.file, file.filename, file.content_type)
+        record = await run_in_threadpool(store.add_upload, file.file, file.filename, file.content_type, owner)
     except document_store.UploadRejected as exc:
         return _error(exc.status_code, exc.code, exc.message, document_id=exc.document_id)
     finally:
         await form.close()
-    store.request_indexing(record.id)
+    store.request_indexing(record.id, owner)
     return JSONResponse(status_code=201, content=_document_payload(record))
 
 
 @app.post("/api/documents/{document_id}/reindex", status_code=202)
-def reindex_document(document_id: str):
+def reindex_document(document_id: str, owner: str = Depends(browser)):
     try:
-        record = store.request_indexing(document_id)
+        record = store.request_indexing(document_id, owner)
     except document_store.DocumentNotFound:
         return _not_found()
     except document_store.DocumentBusy:
@@ -199,9 +247,9 @@ def reindex_document(document_id: str):
 
 
 @app.delete("/api/documents/{document_id}", status_code=204)
-def delete_document(document_id: str):
+def delete_document(document_id: str, owner: str = Depends(browser)):
     try:
-        store.delete(document_id)
+        store.delete(document_id, owner)
     except document_store.DocumentNotFound:
         return _not_found()
     except document_store.DocumentBusy:
@@ -238,11 +286,11 @@ def _llm_error(exc: Exception) -> dict[str, Any]:
     return {"code": "generation_failed", "message": "The answer could not be generated."}
 
 
-def _run_query(document_ids: list[str], question: str) -> Iterator[str]:
+def _run_query(document_ids: list[str], question: str, owner: str) -> Iterator[str]:
     yield _event("stage", stage="retrieving")
     started = time.perf_counter()
     try:
-        chunks = pipeline.retrieve(store.searchable(document_ids), question)
+        chunks = pipeline.retrieve(store.searchable(document_ids, owner), question)
     except document_store.DocumentNotReady as exc:
         yield _event("error", stage="retrieving", code="document_not_ready", message=str(exc))
         return
@@ -281,7 +329,7 @@ def _run_query(document_ids: list[str], question: str) -> Iterator[str]:
 
 
 @app.post("/api/query")
-def query(request: QueryRequest):
+def query(request: QueryRequest, owner: str = Depends(browser)):
     question = request.question.strip()
     if not question:
         return _error(422, "empty_question", "Enter a question.")
@@ -291,9 +339,9 @@ def query(request: QueryRequest):
         return _error(400, "no_documents_selected", "Select at least one document to search.")
     for document_id in document_ids:
         try:
-            record = store.get(document_id)
+            record = store.get(document_id, owner)
         except document_store.DocumentNotFound:
             return _not_found()
         if record.status != "ready":
             return _error(409, "document_not_ready", f"{record.name} isn't ready yet.", document_id=document_id)
-    return StreamingResponse(_run_query(document_ids, question), media_type="application/x-ndjson")
+    return StreamingResponse(_run_query(document_ids, question, owner), media_type="application/x-ndjson")

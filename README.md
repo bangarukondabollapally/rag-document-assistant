@@ -42,10 +42,18 @@ There's no database. Each document is a folder, ignored by git:
 ```text
 backend/documents/<generated-id>/
     original.pdf       The uploaded file, always stored under this name
-    manifest.json      Filename, SHA-256, status, page and chunk counts, settings, any error
+    manifest.json      Filename, SHA-256, owner, status, page and chunk counts, settings, any error
     index/             That document's FAISS index
     questions.json     Optional suggested questions
 ```
+
+### Private to each browser
+
+There's no sign-in, but documents aren't shared. On its first request, each browser gets a random ID in an `HttpOnly`, `SameSite=Lax` cookie (`rag_browser`, scoped to `/api`). A document records a SHA-256 hash of that ID as its owner. Every endpoint only sees the asking browser's documents: listing, reading, reindexing, deleting and searching. Another browser's document is answered with `404`, as if it didn't exist. The duplicate check is per browser too, so an upload never reveals that someone else has the same file.
+
+Clearing the site's cookies, or using another browser or device, starts with no documents. Chat history is kept separately, in the browser's local storage.
+
+Documents added from the command line have no owner, so no browser can see them.
 
 ### Document lifecycle
 
@@ -119,6 +127,8 @@ For the Streamlit interface, run `streamlit run backend/app.py` from the project
 
 Use **Reindex** on a document in the sidebar, which rebuilds only that document. Documents can also be managed from the command line, with the API stopped, since a running API reads the registry once at startup:
 
+Documents added this way have no owner, so they aren't shown in the app (see [Private to each browser](#private-to-each-browser)).
+
 ```bash
 cd backend
 python document_store.py list
@@ -156,8 +166,8 @@ The backend tests use generated PDFs, fake embeddings and a fake LLM, so they ne
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/workspace` | Documents, index status, settings and limits |
-| `GET /api/documents`, `GET /api/documents/{id}` | Document metadata |
+| `GET /api/workspace` | This browser's documents, index status, settings and limits |
+| `GET /api/documents`, `GET /api/documents/{id}` | Document metadata, for this browser's documents |
 | `POST /api/documents` | Upload a PDF and queue it for indexing |
 | `POST /api/documents/{id}/reindex` | Rebuild one document's index |
 | `DELETE /api/documents/{id}` | Delete a document, its metadata and its index |
@@ -169,7 +179,8 @@ The query stream sends `stage`, `sources`, `token`, and then `done` or `error`. 
 
 This is a local, single-user portfolio project, not a production service.
 
-- **No authentication:** anyone who can reach the API can upload, read and delete documents. Don't expose it to a network as it is.
+- **A browser ID, not an account:** documents are private to the browser that uploaded them, but there's no sign-in. Anyone holding a browser's cookie can act as that browser, clearing cookies loses access to its documents, and there's no way to move them to another device.
+- **No upload quota:** each browser can upload as many documents as it likes, and anyone can get a new browser ID, so a public deployment can still be filled up.
 - **Passages aren't claim-level citations:** they show what the model was given, but nothing verifies that each sentence of an answer is supported by them. Answers should be checked against the sources.
 - **The refusal is the model's own:** there's no separate relevance check, so "not found" relies on the model following its prompt.
 - **Large documents can dominate:** results are merged by distance alone, so on a broad question a large document can crowd out a small one. Selecting only the small document avoids this.
