@@ -8,9 +8,11 @@
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
 }
 
 .sheet:focus-visible {
@@ -18,12 +20,36 @@
 }
 
 .sheet::backdrop {
-  background: rgb(20 19 17 / 45%);
+  background: rgb(14 14 16 / 35%);
+  backdrop-filter: blur(3px);
 }
 
 .right {
   inset: 0 0 0 auto;
   width: min(460px, 92vw);
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+}
+
+.sheet[open] {
+  animation: in-left 0.25s var(--ease);
+}
+
+.right[open] {
+  animation-name: in-right;
+}
+
+@keyframes in-left {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+@keyframes in-right {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
 }
 
 .content {
@@ -35,5 +61,6 @@
 @media (max-width: 767px) {
   .right {
     width: 100vw;
+    border-radius: 0;
   }
 }

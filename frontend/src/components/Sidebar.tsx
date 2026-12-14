@@ -1,6 +1,7 @@
-import { useState } from "react";
-import type { DocumentSummary, IndexStatus, PipelineConfig, Workspace } from "../api/types";
+import { useState, type ReactNode } from "react";
+import type { DocumentSummary, IndexStatus, Workspace } from "../api/types";
 import type { DocumentsState, PendingAction } from "../state/useDocuments";
+import { CheckIcon, LogoMark, NewChatIcon } from "./Icons";
 import { UploadButton } from "./UploadButton";
 import styles from "./Sidebar.module.css";
 
@@ -18,8 +19,10 @@ function statusText(document: DocumentSummary, pending: PendingAction | undefine
       return "Indexing…";
     case "failed":
       return "Failed";
-    case "ready":
-      return `Ready · ${(document.pages_indexed ?? 0).toLocaleString()} pages · ${(document.chunks ?? 0).toLocaleString()} chunks`;
+    case "ready": {
+      const pages = document.pages_indexed ?? 0;
+      return `Ready · ${pages.toLocaleString()} ${pages === 1 ? "page" : "pages"}`;
+    }
   }
 }
 
@@ -38,21 +41,21 @@ function DocumentItem({ document, checked, pending, onToggle, onDelete, onReinde
   const statusClass = processing || pending === "deleting" ? styles.processing : styles[document.status];
 
   return (
-    <li className={styles.document}>
+    <li className={`${styles.document} ${checked ? styles.checked : ""}`}>
       <label className={styles.documentSelect}>
-        <input type="checkbox" checked={checked} disabled={document.status !== "ready"} onChange={onToggle} />
+        <span className={styles.checkbox}>
+          <input type="checkbox" checked={checked} disabled={document.status !== "ready"} onChange={onToggle} />
+          <CheckIcon />
+        </span>
         <span className={styles.documentName}>{document.name}</span>
       </label>
       <div className={styles.documentBody}>
-        {document.title && <div className={styles.documentTitle}>{document.title}</div>}
-        <div className={`${styles.status} ${statusClass}`}>
-          <span className={styles.dot} aria-hidden="true" />
-          {statusText(document, pending)}
-        </div>
+        <div className={`${styles.status} ${statusClass}`}>{statusText(document, pending)}</div>
+        {processing && <span className={styles.progress} aria-hidden="true" />}
         {document.status === "failed" && document.error && <p className={styles.errorText}>{document.error}</p>}
 
         {!processing && !pending && confirming === null && (
-          <div className={styles.actions}>
+          <div className={`${styles.actions} ${document.status === "failed" ? styles.alwaysShown : ""}`}>
             {document.status === "failed" ? (
               <button type="button" className={styles.action} onClick={onReindex}>
                 Retry indexing
@@ -69,24 +72,26 @@ function DocumentItem({ document, checked, pending, onToggle, onDelete, onReinde
         )}
 
         {!pending && confirming !== null && (
-          <div className={styles.actions} role="group" aria-label={`Confirm for ${document.name}`}>
+          <div className={styles.confirmBox} role="group" aria-label={`Confirm for ${document.name}`}>
             <span className={styles.confirmText}>
-              {confirming === "delete" ? "Delete this document and its index?" : "Rebuild this document's index?"}
+              {confirming === "delete" ? "Delete this document?" : "Rebuild this document's index?"}
             </span>
-            <button
-              type="button"
-              className={`${styles.action} ${styles.confirm}`}
-              onClick={() => {
-                setConfirming(null);
-                if (confirming === "delete") onDelete();
-                else onReindex();
-              }}
-            >
-              {confirming === "delete" ? "Yes, delete" : "Yes, reindex"}
-            </button>
-            <button type="button" className={styles.action} onClick={() => setConfirming(null)}>
-              Cancel
-            </button>
+            <div className={`${styles.actions} ${styles.alwaysShown}`}>
+              <button
+                type="button"
+                className={`${styles.action} ${styles.confirm}`}
+                onClick={() => {
+                  setConfirming(null);
+                  if (confirming === "delete") onDelete();
+                  else onReindex();
+                }}
+              >
+                {confirming === "delete" ? "Yes, delete" : "Yes, reindex"}
+              </button>
+              <button type="button" className={styles.action} onClick={() => setConfirming(null)}>
+                Cancel
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -100,98 +105,92 @@ function SearchEngineStatus({ index }: { index: IndexStatus }) {
   return <p className={styles.note}>Loading the search index. {formatDuration(index.elapsed_seconds)} elapsed.</p>;
 }
 
-function PipelineSummary({ pipeline }: { pipeline: PipelineConfig }) {
-  const rows: [string, string][] = [
-    ["Chunks", `${pipeline.chunk_size_chars} chars, ${pipeline.chunk_overlap_chars} overlap`],
-    ["Embeddings", pipeline.embedding_model.split("/").pop() ?? pipeline.embedding_model],
-    ["Index", pipeline.vector_store],
-    ["Retrieval", `${pipeline.search_type}, ${pipeline.k} of ${pipeline.fetch_k}, λ ${pipeline.lambda}`],
-    ["Model", pipeline.llm_model],
-  ];
-  return (
-    <section className={styles.section}>
-      <h2 className={styles.label}>Pipeline</h2>
-      <dl className={styles.pipeline}>
-        {rows.map(([term, value]) => (
-          <div key={term} className={styles.pipelineRow}>
-            <dt>{term}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
 interface SidebarProps {
   workspace: Workspace | null;
   unreachable: boolean;
   documents: DocumentsState;
+  /** The saved chats, listed under the documents. */
+  history: ReactNode;
+  onNewChat: () => void;
 }
 
-export function Sidebar({ workspace, unreachable, documents }: SidebarProps) {
+export function Sidebar({ workspace, unreachable, documents, history, onNewChat }: SidebarProps) {
   const isEmpty = workspace?.documents.length === 0 && documents.uploads.length === 0;
   return (
     <div className={styles.sidebar}>
-      <h1 className={styles.product}>RAG Document Assistant</h1>
+      <div className={styles.top}>
+        <a className={styles.brand} href="/">
+          <span className={styles.logo}>
+            <LogoMark />
+          </span>
+          <span className={styles.product}>RAG Document Assistant</span>
+        </a>
 
-      <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <h2 className={styles.label}>Documents</h2>
-          {workspace && <UploadButton disabled={unreachable} onUpload={(file) => void documents.upload(file)} />}
-        </div>
-        {unreachable && (
-          <p className={styles.errorText}>{workspace ? "API unreachable. Showing the last known state." : "API unreachable."}</p>
-        )}
-        {documents.error && (
-          <p className={styles.errorText} role="alert">
-            {documents.error}
-          </p>
-        )}
-        {workspace ? (
-          <>
-            <SearchEngineStatus index={workspace.index} />
-            {isEmpty ? (
-              <div className={styles.emptyDocuments}>
-                <p className={styles.emptyTitle}>No documents yet</p>
-                <p className={styles.note}>Upload a PDF to get started</p>
-              </div>
-            ) : (
-              <ul className={styles.documents}>
-                {workspace.documents.map((document) => (
-                  <DocumentItem
-                    key={document.id}
-                    document={document}
-                    checked={documents.isChecked(document.id)}
-                    pending={documents.pending[document.id]}
-                    onToggle={() => documents.toggle(document.id)}
-                    onDelete={() => void documents.remove(document.id)}
-                    onReindex={() => void documents.reindex(document.id)}
-                  />
-                ))}
-                {documents.uploads.map((name, position) => (
-                  <li key={`${name}-${position}`} className={styles.document}>
-                    <div className={styles.documentSelect}>
-                      <input type="checkbox" disabled aria-label={`${name} isn't ready`} />
-                      <span className={styles.documentName}>{name}</span>
-                    </div>
-                    <div className={styles.documentBody}>
-                      <div className={`${styles.status} ${styles.processing}`}>
-                        <span className={styles.dot} aria-hidden="true" />
-                        Uploading…
+        <button type="button" className={styles.newChat} data-closes-menu onClick={onNewChat}>
+          <NewChatIcon />
+          New chat
+        </button>
+      </div>
+
+      <div className={styles.chats}>{history}</div>
+
+      <div className={styles.bottom}>
+        <section className={styles.section}>
+          <div className={styles.sectionHeader}>
+            <h2 className={styles.label}>Documents</h2>
+            {workspace && <UploadButton compact disabled={unreachable} onUpload={(file) => void documents.upload(file)} />}
+          </div>
+          {unreachable && (
+            <p className={styles.errorText}>{workspace ? "API unreachable. Showing the last known state." : "API unreachable."}</p>
+          )}
+          {documents.error && (
+            <p className={styles.errorText} role="alert">
+              {documents.error}
+            </p>
+          )}
+          {workspace ? (
+            <>
+              <SearchEngineStatus index={workspace.index} />
+              {isEmpty ? (
+                <div className={styles.emptyDocuments}>
+                  <p className={styles.emptyTitle}>No documents yet</p>
+                  <p className={styles.note}>Upload a PDF to get started</p>
+                </div>
+              ) : (
+                <ul className={styles.documents}>
+                  {workspace.documents.map((document) => (
+                    <DocumentItem
+                      key={document.id}
+                      document={document}
+                      checked={documents.isChecked(document.id)}
+                      pending={documents.pending[document.id]}
+                      onToggle={() => documents.toggle(document.id)}
+                      onDelete={() => void documents.remove(document.id)}
+                      onReindex={() => void documents.reindex(document.id)}
+                    />
+                  ))}
+                  {documents.uploads.map((name, position) => (
+                    <li key={`${name}-${position}`} className={styles.document}>
+                      <div className={styles.documentSelect}>
+                        <span className={styles.checkbox}>
+                          <input type="checkbox" disabled aria-label={`${name} isn't ready`} />
+                        </span>
+                        <span className={styles.documentName}>{name}</span>
                       </div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        ) : (
-          !unreachable && <p className={styles.note}>Connecting…</p>
-        )}
-      </section>
-
-      {workspace && <PipelineSummary pipeline={workspace.pipeline} />}
+                      <div className={styles.documentBody}>
+                        <div className={`${styles.status} ${styles.processing}`}>Uploading…</div>
+                        <span className={styles.progress} aria-hidden="true" />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            !unreachable && <p className={styles.note}>Connecting…</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

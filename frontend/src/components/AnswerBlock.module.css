@@ -1,13 +1,12 @@
 .answer {
-  margin-top: 20px;
-  font-family: var(--serif);
-  font-size: 17px;
-  line-height: 1.62;
+  color: var(--ink);
+  font-size: 15.5px;
+  line-height: 1.72;
   overflow-wrap: anywhere;
 }
 
 .answer strong {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .answer > :first-child {
@@ -42,47 +41,54 @@
 .answer h2,
 .answer h3,
 .answer h4 {
-  margin: 1.3em 0 0.4em;
-  font-family: var(--sans);
-  font-size: 15px;
-  font-weight: 600;
+  margin: 1.4em 0 0.45em;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   line-height: 1.35;
 }
 
 .answer h1,
 .answer h2 {
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .answer blockquote {
-  padding-left: 14px;
-  border-left: 2px solid var(--line-strong);
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid var(--line-strong);
   color: var(--ink-2);
 }
 
 .answer a {
-  color: var(--rubric);
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+.answer li::marker {
+  color: var(--ink-3);
 }
 
 .answer code {
-  padding: 0.1em 0.3em;
-  border-radius: 3px;
-  background: var(--sidebar);
+  padding: 0.12em 0.4em;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   font-size: 0.82em;
 }
 
 .answer pre {
   margin: 0 0 1em;
-  padding: 12px 14px;
+  padding: 14px 16px;
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-2);
   line-height: 1.5;
 }
 
 .answer pre code {
   padding: 0;
+  border: 0;
   background: transparent;
   font-size: 13px;
   overflow-wrap: normal;
@@ -104,18 +110,20 @@
 .tableWrap {
   margin: 0 0 1em;
   overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .answer table {
+  width: 100%;
   border-collapse: collapse;
-  font-family: var(--sans);
   font-size: 14px;
   line-height: 1.4;
 }
 
 .answer th,
 .answer td {
-  padding: 6px 12px 6px 0;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
@@ -123,5 +131,10 @@
 }
 
 .answer th {
-  font-weight: 600;
+  background: var(--surface-2);
+  font-weight: 700;
+}
+
+.answer tr:last-child td {
+  border-bottom: 0;
 }

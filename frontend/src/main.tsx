@@ -1,18 +1,16 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource/ibm-plex-sans/400.css";
-import "@fontsource/ibm-plex-sans/500.css";
-import "@fontsource/ibm-plex-sans/600.css";
+// One variable font file covers every weight; the mono face is only used for figures.
+import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "@fontsource/ibm-plex-mono/400.css";
-import "@fontsource-variable/source-serif-4/index.css";
 import "./styles/global.css";
-import { App } from "./App";
+import { Root } from "./Root";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );

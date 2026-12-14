@@ -1,31 +1,87 @@
 .turn {
-  padding: 28px 0 32px;
-  border-bottom: 1px solid var(--line);
-  scroll-margin-top: 0;
+  padding: 20px 0 12px;
+  scroll-margin-top: 8px;
 }
 
-.turn:last-of-type {
-  border-bottom: 0;
+/* Earlier turns are skipped by layout and paint while they're off screen. */
+.turn:not(:last-of-type) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
+/* The question, as a bubble on the right. */
+.user {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 20px;
+  animation: rise 0.3s var(--ease) both;
 }
 
 .question {
-  margin: 0 0 10px;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.35;
+  max-width: min(80%, 34rem);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: var(--surface-2);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
+.assistant {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.avatar svg {
+  width: 13px;
+  height: 13px;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A shimmering status line while the answer is on its way. */
+.thinking {
+  width: fit-content;
+  margin: 4px 0 0;
+  background: linear-gradient(90deg, var(--ink-3) 0%, var(--ink-3) 40%, var(--line-strong) 50%, var(--ink-3) 60%, var(--ink-3) 100%);
+  background-size: 300% 100%;
+  background-clip: text;
+  color: transparent;
+  font-size: 15px;
+  animation: shimmer 1.8s linear infinite;
+}
+
 .sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
   margin-top: 14px;
 }
 
 .sourcesLabel {
-  display: block;
-  margin-bottom: 6px;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 500;
 }
 
@@ -42,36 +98,72 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 0 9px 0 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  min-height: 28px;
+  padding: 0 10px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
   background: var(--surface);
-  font-family: var(--mono);
-  font-size: 12px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
 
 .chip:hover {
-  border-color: var(--rubric);
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+  color: var(--ink);
 }
 
 .chipDocument {
   max-width: 11em;
   overflow: hidden;
-  color: var(--ink-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .chipRank {
-  color: var(--rubric);
-  font-weight: 400;
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tools {
+  display: flex;
+  gap: 2px;
+  margin: 8px 0 0 -6px;
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.tool:hover {
+  background: var(--surface-2);
+  color: var(--ink);
 }
 
 .notFound {
-  margin-top: 20px;
-  padding-left: 14px;
-  border-left: 2px solid var(--rubric);
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
   color: var(--ink-2);
 }
 
@@ -80,29 +172,27 @@
 }
 
 .notFound .notFoundTitle {
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   color: var(--ink);
-  font-family: var(--serif);
-  font-size: 18px;
+  font-weight: 600;
 }
 
 .plainAnswer {
-  margin: 20px 0 0;
-  font-family: var(--serif);
-  font-size: 17px;
-  line-height: 1.62;
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.72;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .stopped {
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   color: var(--ink-3);
   font-size: 13px;
 }
 
 .error {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .partial {
@@ -111,8 +201,33 @@
   font-size: 13px;
 }
 
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
 @media (max-width: 767px) {
+  .avatar {
+    display: none;
+  }
+
+  .question {
+    max-width: 88%;
+  }
+
   .chip {
-    min-height: 36px;
+    min-height: 34px;
   }
 }

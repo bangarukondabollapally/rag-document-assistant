@@ -29,12 +29,12 @@ function checkbox(name: string) {
 }
 
 describe("document list", () => {
-  it("shows the real name, status, pages and chunks of each document", async () => {
+  it("shows the real name, status and pages of each document", async () => {
     start(fakeApi(workspaceFixture({}, [documentA, documentB])));
     expect(await checkbox("a.pdf")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "b.pdf" })).toBeInTheDocument();
-    expect(screen.getByText("Ready · 10 pages · 100 chunks")).toBeInTheDocument();
-    expect(screen.getByText("Ready · 20 pages · 200 chunks")).toBeInTheDocument();
+    expect(screen.getByText("Ready · 10 pages")).toBeInTheDocument();
+    expect(screen.getByText("Ready · 20 pages")).toBeInTheDocument();
   });
 
   it("shows the empty state when there are no documents", async () => {
@@ -80,7 +80,7 @@ describe("document list", () => {
     start(api);
     await screen.findByText("Indexing…");
     api.setWorkspace(workspaceFixture({}, [documentFixture({ status: "ready", pages_indexed: 3, chunks: 7 })]));
-    expect(await screen.findByText("Ready · 3 pages · 7 chunks", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText("Ready · 3 pages", {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it("reports that the search index is loading", async () => {
@@ -418,12 +418,13 @@ describe("source rendering", () => {
     return user;
   }
 
-  it("shows each source's own document, page, distance and text from the API", async () => {
-    await askAcrossDocuments(mixed);
-    const panel = screen.getByRole("complementary", { name: "Retrieved context" });
+  it("shows each source's own document, page and text from the API", async () => {
+    const user = await askAcrossDocuments(mixed);
+    await user.click(screen.getByRole("button", { name: "Inspect passage 1, a.pdf, page 3" }));
+    const panel = screen.getByRole("complementary", { name: "Sources" });
     expect(within(panel).getByText("a.pdf, p. 3")).toBeInTheDocument();
     expect(within(panel).getByText("b.pdf, p. 9")).toBeInTheDocument();
-    expect(within(panel).getByText("0.41")).toBeInTheDocument();
+    expect(within(panel).queryByText("0.41")).not.toBeInTheDocument();
     expect(within(panel).getByText("From the second document.")).toBeInTheDocument();
   });
 
@@ -431,7 +432,7 @@ describe("source rendering", () => {
     const user = await askAcrossDocuments(mixed);
     const chip = screen.getByRole("button", { name: "Inspect passage 2, b.pdf, page 9" });
     await user.click(chip);
-    const panel = screen.getByRole("complementary", { name: "Retrieved context" });
+    const panel = screen.getByRole("complementary", { name: "Sources" });
     expect(within(panel).getByText("From the second document.").closest("li")).toHaveFocus();
   });
 
@@ -443,6 +444,6 @@ describe("source rendering", () => {
   it("shows no invented citations when no sources are returned", async () => {
     await askAcrossDocuments([]);
     expect(screen.queryByRole("button", { name: /Inspect passage/ })).not.toBeInTheDocument();
-    expect(screen.queryByText("Context sent to the model")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sources")).not.toBeInTheDocument();
   });
 });
